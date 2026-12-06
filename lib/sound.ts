@@ -6,6 +6,8 @@ const listeners = new Set<() => void>();
 let enabled: boolean | null = null;
 let ctx: AudioContext | null = null;
 
+// Read once and cached. Off by default (and always off during server render) unless the
+// visitor turned it on before.
 export function soundEnabled(): boolean {
   if (enabled === null) enabled = typeof window !== "undefined" && readStorage("local", KEY) === "on";
   return enabled;
@@ -41,6 +43,8 @@ function audio(): AudioContext | null {
  */
 export function installSoundUnlock(): () => void {
   const wake = () => {
+    // Only stop listening once a context exists: while sound is off, audio() returns null,
+    // so the listeners stay and still unlock the context after sound is switched on.
     if (audio()) off();
   };
   const off = () => {
@@ -72,6 +76,7 @@ export function playKey(): void {
   band.frequency.value = 3000;
   band.Q.value = 1.4;
   const gain = ac.createGain();
+  // Exponential ramps can't start or end at zero, so "silent" is 0.0001.
   gain.gain.setValueAtTime(0.0001, t);
   gain.gain.exponentialRampToValueAtTime(0.32, t + 0.004);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
@@ -108,6 +113,7 @@ export function playClunk(): void {
   click.stop(t + 0.02);
 }
 
+// Clears the module-level cache so each test starts with no stored choice and no context.
 export function __resetSoundForTests(): void {
   enabled = null;
   ctx = null;
