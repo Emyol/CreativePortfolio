@@ -9,6 +9,8 @@ const FLASH_MS = 140;
 
 /** Briefly sinks the live key for track `index`, so a shortcut shows which key it pressed. */
 export function flashKey(index: number): void {
+  // More than one set of tape keys can be on the page; an inert set is hidden or sunk, so
+  // skip it and flash the copy the visitor can actually see.
   const key = document.querySelector<HTMLElement>(`[data-tape-keys]:not([inert]) [data-key-index="${index}"]`);
   if (!key) return;
   key.setAttribute("data-pressed", "");
@@ -21,6 +23,8 @@ export function flashKey(index: number): void {
  * has finished scrolling and the active track has caught up.
  */
 export function useTrackKeys(tracks: Track[], side: SideId): void {
+  // A ref, not the prop, is read in the handler: it can run ahead of `side` after a B press,
+  // and reading it keeps the keydown listener from re-binding every time the side changes.
   const sideRef = useRef(side);
   useEffect(() => {
     sideRef.current = side;
@@ -35,6 +39,7 @@ export function useTrackKeys(tracks: Track[], side: SideId): void {
         if (!first) return;
         e.preventDefault();
         playKey();
+        // Set before the scroll so a digit pressed mid-scroll already targets the new side.
         sideRef.current = other;
         scrollToId(first.id);
         return;
@@ -42,6 +47,7 @@ export function useTrackKeys(tracks: Track[], side: SideId): void {
       const track = trackForKey(e.key, tracks, sideRef.current);
       if (!track) return;
       e.preventDefault();
+      // trackForKey only matches "1" to "4", so this maps the digit to a zero-based key index.
       flashKey(Number(e.key) - 1);
       playKey();
       scrollToId(track.id);
@@ -64,11 +70,13 @@ export function useKeyPress(): void {
     };
     const keyDown = (e: KeyboardEvent) => {
       const key = keyOf(e.target);
+      // Ignore auto-repeat so holding Enter plays one click, not a rattle.
       if (!key || e.key !== "Enter" || e.repeat) return;
       key.setAttribute("data-pressed", "");
       playKey();
     };
     document.addEventListener("pointerdown", down);
+    // Release is document-wide, not per key, so a press dragged off its key still pops back up.
     document.addEventListener("pointerup", release);
     document.addEventListener("pointercancel", release);
     document.addEventListener("keydown", keyDown);
